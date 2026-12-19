@@ -14,9 +14,10 @@
   var MAX_HISTORY = 12;
   var SPIN_MS = 5200;
   var COLORS = [
-    '#ef476f', '#ffd166', '#06d6a0', '#118ab2', '#9b5de5', '#f78c6b',
-    '#00bbf9', '#f15bb5', '#83c5be', '#fee440', '#8ac926', '#ff924c',
+    '#ff4d79', '#ffc23d', '#2ed69a', '#38bdf8', '#9d5cff', '#ff8a3d',
+    '#f43fb4', '#4f6bff', '#a3e635', '#14b8a6', '#fb7185', '#facc15',
   ];
+  var FONT = "ui-rounded, 'SF Pro Rounded', 'Nunito', 'Segoe UI', system-ui, sans-serif";
 
   var PRESETS = [
     { name: 'Conversation topics', items: ['Travel', 'Food', 'Movies', 'Music', 'Childhood', 'Dream job', 'Hobbies', 'Weekend plans', 'Favorite place', 'A funny story'] },
@@ -454,66 +455,190 @@
     return t + '…';
   }
 
+  var highlightUntil = 0;
+  var highlightTimer = null;
+
+  function shade(hex, amt) {
+    var n = parseInt(hex.slice(1), 16);
+    var r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    var f = function (c) { return Math.max(0, Math.min(255, Math.round(amt > 0 ? c + (255 - c) * amt : c * (1 + amt)))); };
+    return 'rgb(' + f(r) + ',' + f(g) + ',' + f(b) + ')';
+  }
+
+  function isLight(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    var r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    return 0.299 * r + 0.587 * g + 0.114 * b > 150;
+  }
+
+  function winnerIndex(segs) {
+    var w = state && state.spin.winner;
+    if (!w || state.spin.seq > revealedSeq) return -1;
+    for (var i = 0; i < segs.length; i++) {
+      var s = segs[i];
+      if (w.kind === 'person' ? s.pid === w.pid : s.id === w.id) return i;
+    }
+    return -1;
+  }
+
   function draw() {
     if (!size) return;
     var segs = segments();
     var c = size / 2;
-    var r = c - 4;
+    var R = c - 3; // outer edge of the gold rim
+    var rimW = Math.max(7, size * 0.05);
+    var r = R - rimW; // slice radius
+    var now = performance.now();
     ctx.clearRect(0, 0, size, size);
 
-    if (segs.length === 0) {
-      ctx.fillStyle = '#2a2f45';
-      ctx.beginPath();
-      ctx.arc(c, c, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#8b92b8';
-      ctx.font = '600 ' + Math.max(11, size / 22) + 'px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(state && state.mode === 'people' ? 'Waiting for people…' : 'Add some options', c, c + size * 0.2);
-      return;
-    }
+    // gold rim
+    var rim = ctx.createLinearGradient(0, 0, size, size);
+    rim.addColorStop(0, '#fff0b8');
+    rim.addColorStop(0.35, '#ffc94a');
+    rim.addColorStop(0.7, '#d18b1f');
+    rim.addColorStop(1, '#8f5a10');
+    ctx.beginPath();
+    ctx.arc(c, c, R, 0, Math.PI * 2);
+    ctx.fillStyle = rim;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(c, c, r + 1, 0, Math.PI * 2);
+    ctx.fillStyle = '#5c3a0a';
+    ctx.fill();
 
-    var n = segs.length;
-    var slice = (Math.PI * 2) / n;
-    var rot = (displayRot * Math.PI) / 180;
+    // slices
     ctx.save();
     ctx.translate(c, c);
-    ctx.rotate(rot - Math.PI / 2); // slice 0 starts at the top
-
-    for (var i = 0; i < n; i++) {
-      var a0 = i * slice;
+    if (segs.length === 0) {
       ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.arc(0, 0, r, a0, a0 + slice);
-      ctx.closePath();
-      ctx.fillStyle = colorFor(i, n);
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      var g0 = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+      g0.addColorStop(0, '#3a2f7a');
+      g0.addColorStop(1, '#221a4f');
+      ctx.fillStyle = g0;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(15,17,30,0.55)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      ctx.save();
-      ctx.rotate(a0 + slice / 2);
-      ctx.textAlign = 'right';
+      ctx.fillStyle = '#b8afe0';
+      ctx.font = '700 ' + Math.max(11, size / 24) + 'px ' + FONT;
+      ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#14172a';
-      var seg = segs[i];
-      var label = seg.kind === 'person' ? String(i + 1) : seg.label;
-      var fs = Math.max(9, Math.min(size / 18, (slice * r * 0.55)));
-      ctx.font = '700 ' + fs + 'px system-ui, sans-serif';
-      ctx.fillText(fitText(label, r * 0.62), r - 12, 0);
-      ctx.restore();
+      ctx.fillText(state && state.mode === 'people' ? 'Waiting for people…' : 'Add some options →', 0, r * 0.5);
+    } else {
+      var n = segs.length;
+      var slice = (Math.PI * 2) / n;
+      var win = anim || now > highlightUntil ? -1 : winnerIndex(segs);
+      ctx.rotate((displayRot * Math.PI) / 180 - Math.PI / 2); // slice 0 starts at the top
+
+      for (var i = 0; i < n; i++) {
+        var a0 = i * slice;
+        var col = colorFor(i, n);
+        var grad = ctx.createRadialGradient(0, 0, r * 0.15, 0, 0, r);
+        grad.addColorStop(0, shade(col, 0.35));
+        grad.addColorStop(0.75, col);
+        grad.addColorStop(1, shade(col, -0.18));
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, r, a0, a0 + slice);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+        if (win >= 0 && i !== win) {
+          ctx.fillStyle = 'rgba(12, 8, 32, 0.62)';
+          ctx.fill();
+        }
+
+        // label
+        ctx.save();
+        ctx.rotate(a0 + slice / 2);
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        var seg = segs[i];
+        var label = seg.kind === 'person' ? String(i + 1) : seg.label;
+        var fs = Math.max(9, Math.min(size / (seg.kind === 'person' ? 11 : 19), slice * r * 0.5));
+        ctx.font = '800 ' + fs + 'px ' + FONT;
+        var light = isLight(col);
+        ctx.fillStyle = light ? '#24123f' : '#ffffff';
+        if (!light) {
+          ctx.shadowColor = 'rgba(0,0,0,0.35)';
+          ctx.shadowBlur = 3;
+          ctx.shadowOffsetY = 1;
+        }
+        if (win >= 0 && i !== win) ctx.globalAlpha = 0.45;
+        ctx.fillText(fitText(label, r * 0.6), r - 14, 0);
+        ctx.restore();
+      }
+
+      // slice separators
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = Math.max(1, size / 260);
+      for (var k = 0; k < n; k++) {
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(k * slice) * r, Math.sin(k * slice) * r);
+        ctx.stroke();
+      }
+
+      // winning slice outline
+      if (win >= 0) {
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, r - 2, win * slice, (win + 1) * slice);
+        ctx.closePath();
+        ctx.strokeStyle = '#fff6d6';
+        ctx.lineWidth = Math.max(2.5, size / 110);
+        ctx.shadowColor = 'rgba(255, 220, 120, 0.9)';
+        ctx.shadowBlur = 16;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
     }
     ctx.restore();
 
-    // rim + hub
+    // inner bevel shading
+    var bevel = ctx.createRadialGradient(c, c, r * 0.72, c, c, r);
+    bevel.addColorStop(0, 'rgba(0,0,0,0)');
+    bevel.addColorStop(1, 'rgba(0,0,0,0.28)');
     ctx.beginPath();
     ctx.arc(c, c, r, 0, Math.PI * 2);
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = '#f4f1ff';
-    ctx.stroke();
+    ctx.fillStyle = bevel;
+    ctx.fill();
+
+    // marquee bulbs on the rim
+    var bulbs = size < 220 ? 12 : 20;
+    var phase = anim ? Math.floor(now / 70) : Math.floor(now / 600);
+    var br = Math.max(1.6, rimW * 0.24);
+    for (var b = 0; b < bulbs; b++) {
+      var ang = (b / bulbs) * Math.PI * 2;
+      var bx = c + Math.cos(ang) * (R - rimW / 2);
+      var by = c + Math.sin(ang) * (R - rimW / 2);
+      var lit = (b + phase) % 2 === 0;
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      if (lit) {
+        ctx.fillStyle = '#fffbe6';
+        ctx.shadowColor = 'rgba(255, 236, 160, 0.95)';
+        ctx.shadowBlur = br * 4;
+      } else {
+        ctx.fillStyle = '#a86a14';
+        ctx.shadowBlur = 0;
+      }
+      ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+
+    // glossy highlight
+    var gloss = ctx.createRadialGradient(c - r * 0.25, c - r * 0.45, 0, c - r * 0.25, c - r * 0.45, r * 0.9);
+    gloss.addColorStop(0, 'rgba(255,255,255,0.18)');
+    gloss.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.beginPath();
+    ctx.arc(c, c, r, 0, Math.PI * 2);
+    ctx.fillStyle = gloss;
+    ctx.fill();
   }
+
+  // idle marquee twinkle (cheap: redraw every 600ms when not spinning)
+  setInterval(function () {
+    if (!anim && displayMode !== 'MINIMIZED' && !document.hidden) draw();
+  }, 600);
 
   function colorFor(i, n) {
     var col = COLORS[i % COLORS.length];
@@ -527,8 +652,17 @@
     return Math.floor(pos / (360 / n)) % n;
   }
 
+  var pointerEl = document.getElementById('pointer');
+  var flickTimer = null;
+  function flickPointer() {
+    pointerEl.classList.add('flick');
+    clearTimeout(flickTimer);
+    flickTimer = setTimeout(function () { pointerEl.classList.remove('flick'); }, 45);
+  }
+
   function startSpinAnimation(to, dur) {
     anim = { from: displayRot, to: to, start: performance.now(), dur: dur };
+    highlightUntil = 0;
     hideResult();
     var n = segments().length;
     var lastIdx = n ? pointerIndex(displayRot, n) : -1;
@@ -542,6 +676,7 @@
         if (idx !== lastIdx) {
           lastIdx = idx;
           tick();
+          flickPointer();
         }
       }
       draw();
@@ -549,15 +684,83 @@
       else {
         anim = null;
         displayRot = to;
-        draw();
         revealedSeq = state.spin.seq;
+        highlightUntil = performance.now() + 4500;
+        clearTimeout(highlightTimer);
+        highlightTimer = setTimeout(draw, 4550);
+        draw();
         chime();
         render();
         flashResult();
+        burstConfetti();
       }
     }
     requestAnimationFrame(frame);
     render();
+  }
+
+  // ---------- confetti ----------
+  var confettiCanvas = document.getElementById('confetti');
+  var cctx = confettiCanvas.getContext('2d');
+  var particles = [];
+  var confettiRunning = false;
+
+  function burstConfetti() {
+    if (displayMode === 'MINIMIZED') return;
+    var dpr = window.devicePixelRatio || 1;
+    var W = window.innerWidth, H = window.innerHeight;
+    confettiCanvas.width = Math.round(W * dpr);
+    confettiCanvas.height = Math.round(H * dpr);
+    cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var rect = canvas.getBoundingClientRect();
+    var ox = rect.left + rect.width / 2, oy = rect.top + rect.height * 0.35;
+    for (var i = 0; i < 140; i++) {
+      var a = Math.random() * Math.PI * 2;
+      var sp = 4 + Math.random() * 9;
+      particles.push({
+        x: ox, y: oy,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 5,
+        w: 5 + Math.random() * 6, h: 3 + Math.random() * 5,
+        rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4,
+        color: COLORS[i % COLORS.length], life: 0,
+      });
+    }
+    if (!confettiRunning) {
+      confettiRunning = true;
+      requestAnimationFrame(stepConfetti);
+    }
+  }
+
+  function stepConfetti() {
+    var W = window.innerWidth, H = window.innerHeight;
+    var dpr = window.devicePixelRatio || 1;
+    if (confettiCanvas.width !== Math.round(W * dpr) || confettiCanvas.height !== Math.round(H * dpr)) {
+      confettiCanvas.width = Math.round(W * dpr);
+      confettiCanvas.height = Math.round(H * dpr);
+      cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    cctx.clearRect(0, 0, W, H);
+    particles = particles.filter(function (p) { return p.y < H + 20 && p.life < 200; });
+    particles.forEach(function (p) {
+      p.life++;
+      p.vx *= 0.985;
+      p.vy = p.vy * 0.985 + 0.28;
+      p.x += p.vx;
+      p.y += p.vy;
+      p.rot += p.vr;
+      cctx.save();
+      cctx.translate(p.x, p.y);
+      cctx.rotate(p.rot);
+      cctx.globalAlpha = Math.max(0, 1 - p.life / 200);
+      cctx.fillStyle = p.color;
+      cctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.life * 0.15 + p.rot)));
+      cctx.restore();
+    });
+    if (particles.length) requestAnimationFrame(stepConfetti);
+    else {
+      confettiRunning = false;
+      cctx.clearRect(0, 0, W, H);
+    }
   }
 
   // ---------- UI ----------
@@ -569,13 +772,15 @@
     clear: $('clear'), resetPeople: $('reset-people'), lock: $('lock'), lockRow: $('lock-row'),
     mute: $('mute'), history: $('history'), customPanel: $('custom-panel'), peoplePanel: $('people-panel'),
     overlay: $('overlay'), overlayTitle: $('overlay-title'), overlayText: $('overlay-text'),
+    count: $('count'), presence: $('presence'), presenceText: $('presence-text'),
   };
   var tabs = Array.prototype.slice.call(document.querySelectorAll('.tab'));
+  var tabsWrap = document.querySelector('.tabs');
 
   function nameFrame(pid, px, bold, color) {
     return F4T.profileFrame('name', pid, {
-      fontSize: px + 'px', fontWeight: bold ? '700' : '500', color: color || '#f4f1ff',
-      whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', fontFamily: 'system-ui, sans-serif',
+      fontSize: px + 'px', fontWeight: bold ? '800' : '600', color: color || '#f5f2ff',
+      whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', fontFamily: FONT,
     });
   }
 
@@ -591,14 +796,21 @@
     span.className = 'winner';
     if (!w) return span;
     if (w.kind === 'person') {
-      span.appendChild(avatarFrame(w.pid, big ? 36 : 22));
-      var nf = nameFrame(w.pid, big ? 22 : 14, big);
-      nf.classList.add(big ? 'name-big' : 'name-small');
+      span.appendChild(avatarFrame(w.pid, big ? 38 : 16));
+      var nf = nameFrame(w.pid, big ? 24 : 12, big);
+      nf.classList.add(big ? 'name-big' : 'name-tiny');
       span.appendChild(nf);
     } else {
       span.textContent = w.label;
     }
     return span;
+  }
+
+  function winnerColor(w) {
+    if (!w) return '';
+    var segs = segments();
+    var i = segs.findIndex(function (s) { return w.kind === 'person' ? s.pid === w.pid : s.id === w.id; });
+    return i >= 0 ? colorFor(i, segs.length) : '#ffc94a';
   }
 
   function hideResult() {
@@ -614,6 +826,8 @@
   var lastResultKey = '';
   var lastPeopleKey = '';
   var lastHistoryKey = '';
+  var lastPresenceKey = '';
+  var lastOptionsKey = '';
 
   function render() {
     if (!state) {
@@ -626,7 +840,25 @@
     var canControl = isOwner() || (!state.locked && !hostGone);
     var segs = segments();
 
+    // header presence
+    var ids = participants.map(function (p) { return p.id; });
+    var presenceKey = ids.join('|');
+    if (presenceKey !== lastPresenceKey) {
+      lastPresenceKey = presenceKey;
+      els.presence.textContent = '';
+      var shown = ids.slice(0, 4);
+      if (ids.length > 4) {
+        var more = document.createElement('span');
+        more.className = 'more';
+        more.textContent = '+' + (ids.length - 4);
+        els.presence.appendChild(more);
+      }
+      shown.reverse().forEach(function (id) { els.presence.appendChild(avatarFrame(id, 22)); });
+    }
+    els.presenceText.textContent = ids.length === 1 ? 'Just you so far' : ids.length + ' people spinning together';
+
     // tabs/panels
+    tabsWrap.classList.toggle('people', state.mode === 'people');
     tabs.forEach(function (t) {
       t.classList.toggle('active', t.dataset.mode === state.mode);
       t.disabled = !canControl || spinning;
@@ -636,46 +868,57 @@
 
     els.spin.disabled = !canControl || spinning || segs.length < 2;
     els.addInput.disabled = !canControl || state.options.length >= MAX_OPTIONS;
+    els.addInput.placeholder = state.options.length >= MAX_OPTIONS ? 'Wheel is full (' + MAX_OPTIONS + ')' : 'Type an option and press Enter';
     els.addForm.querySelector('button').disabled = els.addInput.disabled;
     els.preset.disabled = !canControl || spinning;
     els.clear.disabled = !canControl || spinning || !state.options.length;
+    els.savePreset.disabled = !state.options.length;
     els.resetPeople.disabled = !canControl || spinning || !state.excluded.length;
     els.lockRow.hidden = !isOwner();
     els.lock.checked = state.locked;
     els.mute.checked = userMuted;
+    els.count.textContent = state.options.length + ' / ' + MAX_OPTIONS;
 
     // status line
     var status = '';
-    if (spinning) status = 'Spinning…';
+    if (spinning) status = 'Round and round it goes…';
     else if (segs.length < 2) status = state.mode === 'people' ? 'Need at least 2 people with the app open.' : 'Add at least 2 options to spin.';
-    else if (!isOwner() && state.locked) status = 'The host controls this wheel.';
-    else status = 'Anyone can spin!';
+    else if (!isOwner() && state.locked) status = '🔒 The host controls this wheel.';
+    else status = 'Tap SPIN or the wheel — anyone can spin!';
     els.status.textContent = status;
 
     // options list
-    els.options.textContent = '';
-    state.options.forEach(function (o, i) {
-      var li = document.createElement('li');
-      var dot = document.createElement('span');
-      dot.className = 'dot';
-      dot.style.background = colorFor(i, state.options.length);
-      var txt = document.createElement('span');
-      txt.className = 'label';
-      txt.textContent = o.label;
-      li.appendChild(dot);
-      li.appendChild(txt);
-      if (canControl) {
-        var x = document.createElement('button');
-        x.type = 'button';
-        x.className = 'x';
-        x.title = 'Remove';
-        x.textContent = '×';
-        x.disabled = spinning;
-        x.addEventListener('click', function () { act({ a: 'remove', id: o.id }); });
-        li.appendChild(x);
+    var optionsKey = state.options.map(function (o) { return o.id; }).join('|') + '#' + canControl + spinning;
+    if (optionsKey !== lastOptionsKey) {
+      lastOptionsKey = optionsKey;
+      els.options.textContent = '';
+      if (!state.options.length) {
+        var none = document.createElement('li');
+        none.className = 'empty-note';
+        none.textContent = 'No options yet. Add some above or load a preset.';
+        els.options.appendChild(none);
       }
-      els.options.appendChild(li);
-    });
+      state.options.forEach(function (o, i) {
+        var li = document.createElement('li');
+        li.style.setProperty('--c', colorFor(i, state.options.length));
+        var txt = document.createElement('span');
+        txt.className = 'label';
+        txt.textContent = o.label;
+        li.appendChild(txt);
+        if (canControl) {
+          var x = document.createElement('button');
+          x.type = 'button';
+          x.className = 'x';
+          x.title = 'Remove';
+          x.setAttribute('aria-label', 'Remove ' + o.label);
+          x.textContent = '×';
+          x.disabled = spinning;
+          x.addEventListener('click', function () { act({ a: 'remove', id: o.id }); });
+          li.appendChild(x);
+        }
+        els.options.appendChild(li);
+      });
+    }
 
     // people list (rebuild only when it changes; iframes reload when rebuilt)
     var peopleKey = state.people.join('|') + '#' + canControl + spinning;
@@ -684,16 +927,16 @@
       els.people.textContent = '';
       state.people.forEach(function (pid, i) {
         var li = document.createElement('li');
+        li.style.setProperty('--c', colorFor(i, state.people.length));
         var num = document.createElement('span');
         num.className = 'num';
         num.textContent = String(i + 1);
-        num.style.background = colorFor(i, state.people.length);
         li.appendChild(num);
-        li.appendChild(avatarFrame(pid, 22));
+        li.appendChild(avatarFrame(pid, 24));
         var nf = nameFrame(pid, 14, false);
         nf.classList.add('name-small');
         li.appendChild(nf);
-        if (canControl && state.people.length > 0) {
+        if (canControl) {
           var x = document.createElement('button');
           x.type = 'button';
           x.className = 'x';
@@ -716,12 +959,13 @@
       els.resultValue.textContent = '';
       els.resultBy.textContent = '';
       if (showResult) {
+        els.result.style.setProperty('--win-color', winnerColor(w));
         els.resultValue.appendChild(winnerNode(w, true));
         if (state.spin.by) {
           var by = document.createElement('span');
           by.className = 'by';
           by.appendChild(document.createTextNode('spun by '));
-          by.appendChild(nameFrame(state.spin.by, 12, false, '#a3a9cc')).classList.add('name-tiny');
+          by.appendChild(nameFrame(state.spin.by, 12, true, '#c9c0ee')).classList.add('name-tiny');
           els.resultBy.appendChild(by);
         }
       }
@@ -732,21 +976,36 @@
       : state.mode === 'custom' && state.options.some(function (o) { return o.id === w.id; }));
     els.removeWinner.hidden = !(winnerStillOn && canControl);
 
-    // history
+    // history chips
     var visible = state.history.filter(function (h) { return h.seq <= revealedSeq && h.winner; });
     var historyKey = state.sid + visible.map(function (h) { return h.seq; }).join(',');
     if (historyKey !== lastHistoryKey) {
       lastHistoryKey = historyKey;
       els.history.textContent = '';
       visible.forEach(function (h) {
-        var li = document.createElement('li');
-        li.appendChild(winnerNode(h.winner, false));
-        els.history.appendChild(li);
+        var chip = document.createElement('span');
+        chip.className = 'h';
+        if (h.winner.kind === 'person') {
+          chip.appendChild(avatarFrame(h.winner.pid, 16));
+          var nf = nameFrame(h.winner.pid, 12, true);
+          nf.classList.add('name-tiny');
+          chip.appendChild(nf);
+        } else {
+          var dot = document.createElement('span');
+          dot.className = 'dot';
+          dot.style.setProperty('--c', winnerColor(h.winner) || COLORS[h.seq % COLORS.length]);
+          var t = document.createElement('span');
+          t.className = 't';
+          t.textContent = h.winner.label;
+          chip.appendChild(dot);
+          chip.appendChild(t);
+        }
+        els.history.appendChild(chip);
       });
       if (!visible.length) {
-        var empty = document.createElement('li');
-        empty.className = 'empty';
-        empty.textContent = 'No spins yet';
+        var empty = document.createElement('span');
+        empty.className = 'none';
+        empty.textContent = 'No spins yet — give it a whirl!';
         els.history.appendChild(empty);
       }
     }
@@ -755,7 +1014,7 @@
     if (hostGone) {
       showOverlay('The host closed the wheel', 'Close and reopen Spin the Wheel to start a new one.');
     } else if (!isOwner() && !gotState) {
-      showOverlay('Joining…', 'Waiting for the wheel from the host.');
+      showOverlay('Joining the wheel…', 'Getting the wheel from the host.');
     } else {
       els.overlay.hidden = true;
     }
@@ -774,7 +1033,7 @@
     els.preset.textContent = '';
     var first = document.createElement('option');
     first.value = '';
-    first.textContent = 'Load preset…';
+    first.textContent = '📚 Load a preset list…';
     els.preset.appendChild(first);
     var add = function (group, list, prefix) {
       if (!list.length) return;
@@ -799,6 +1058,12 @@
 
   // ---------- events ----------
   els.spin.addEventListener('click', function () {
+    ensureAudio();
+    act({ a: 'spin' });
+  });
+
+  canvas.addEventListener('click', function () {
+    if (els.spin.disabled) return;
     ensureAudio();
     act({ a: 'spin' });
   });

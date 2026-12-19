@@ -8,72 +8,106 @@
     <link rel="stylesheet" href="./assets/style.css" />
   </head>
   <body>
+    <div class="bg" aria-hidden="true"></div>
     <div id="app">
       <section class="stage">
         <div class="wheel-wrap">
-          <div class="pointer" aria-hidden="true"></div>
+          <svg class="pointer" id="pointer" viewBox="0 0 40 52" aria-hidden="true">
+            <defs>
+              <linearGradient id="pg" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#fff3c4" />
+                <stop offset="0.5" stop-color="#ffc94a" />
+                <stop offset="1" stop-color="#c7801a" />
+              </linearGradient>
+            </defs>
+            <path d="M20 51 L4 20 A16 16 0 1 1 36 20 Z" fill="url(#pg)" stroke="#7a4a0c" stroke-width="2" stroke-linejoin="round" />
+            <circle cx="20" cy="17" r="6" fill="#ff4d79" stroke="#7a1f3a" stroke-width="1.5" />
+            <circle cx="18" cy="15" r="2" fill="#fff" opacity="0.8" />
+          </svg>
           <canvas id="wheel" aria-label="Spinning wheel"></canvas>
-          <button id="spin" class="spin-btn" type="button">SPIN</button>
+          <button id="spin" class="spin-btn" type="button"><span>SPIN</span></button>
         </div>
 
-        <div id="result" class="result" hidden>
-          <div class="result-label">It landed on</div>
-          <div id="result-value" class="result-value"></div>
-          <div class="result-meta">
-            <span id="result-by"></span>
-            <button id="remove-winner" class="link-btn" type="button">Remove from wheel</button>
+        <div class="below">
+          <div id="result" class="result" hidden>
+            <div class="result-label">🎉 The wheel says</div>
+            <div id="result-value" class="result-value"></div>
+            <div class="result-meta">
+              <span id="result-by"></span>
+              <button id="remove-winner" class="chip-btn" type="button">✕ Remove from wheel</button>
+            </div>
           </div>
+          <div id="status" class="status"></div>
         </div>
-        <div id="status" class="status"></div>
       </section>
 
       <aside class="panel">
+        <header class="panel-head">
+          <div class="brand">
+            <img src="./icon.png" alt="" width="28" height="28" />
+            <div>
+              <div class="brand-name">Spin the Wheel</div>
+              <div id="presence-text" class="brand-sub"></div>
+            </div>
+          </div>
+          <div id="presence" class="presence"></div>
+        </header>
+
         <div class="tabs" role="tablist">
-          <button class="tab active" data-mode="custom" type="button" role="tab">Custom</button>
-          <button class="tab" data-mode="people" type="button" role="tab">People</button>
+          <button class="tab active" data-mode="custom" type="button" role="tab">✏️ Custom</button>
+          <button class="tab" data-mode="people" type="button" role="tab">👥 People</button>
+          <span class="tab-glider" aria-hidden="true"></span>
         </div>
 
-        <div id="custom-panel">
+        <div id="custom-panel" class="section">
           <form id="add-form" class="add-form" autocomplete="off">
-            <input id="add-input" type="text" maxlength="28" placeholder="Add an option…" />
-            <button type="submit">Add</button>
+            <input id="add-input" type="text" maxlength="28" placeholder="Type an option and press Enter" />
+            <button type="submit" class="primary" aria-label="Add option">＋</button>
           </form>
+          <div class="list-head">
+            <span>Options <b id="count"></b></span>
+            <div class="list-actions">
+              <button id="save-preset" class="mini" type="button" title="Save this list on this device">💾 Save</button>
+              <button id="clear" class="mini danger" type="button">Clear</button>
+            </div>
+          </div>
           <ul id="options" class="list"></ul>
-          <div class="row">
-            <select id="preset" aria-label="Load a preset">
-              <option value="">Load preset…</option>
-            </select>
-            <button id="save-preset" class="ghost" type="button" title="Save this list on this device">Save</button>
-            <button id="clear" class="ghost" type="button">Clear</button>
-          </div>
+          <select id="preset" aria-label="Load a preset">
+            <option value="">📚 Load a preset list…</option>
+          </select>
         </div>
 
-        <div id="people-panel" hidden>
-          <p class="hint">Everyone who has this app open is on the wheel. Great for picking who speaks next.</p>
+        <div id="people-panel" class="section" hidden>
+          <p class="hint">Everyone with the app open is on the wheel — perfect for picking who speaks next.</p>
           <ul id="people" class="list people"></ul>
-          <div class="row">
-            <button id="reset-people" class="ghost" type="button">Put everyone back</button>
-          </div>
+          <button id="reset-people" class="mini" type="button">↺ Put everyone back</button>
         </div>
 
-        <div class="row settings">
-          <label id="lock-row" class="toggle" hidden>
-            <input id="lock" type="checkbox" /> Only I can spin &amp; edit
+        <div class="settings">
+          <label id="lock-row" class="switch" hidden>
+            <input id="lock" type="checkbox" /><span class="track"><span class="thumb"></span></span>
+            Only I can spin &amp; edit
           </label>
-          <label class="toggle"><input id="mute" type="checkbox" /> Mute sounds</label>
+          <label class="switch">
+            <input id="mute" type="checkbox" /><span class="track"><span class="thumb"></span></span>
+            Mute sounds
+          </label>
         </div>
 
         <div class="history-wrap">
-          <h4>Recent spins</h4>
-          <ol id="history" class="history"></ol>
+          <div class="list-head"><span>Recent spins</span></div>
+          <div id="history" class="history"></div>
         </div>
       </aside>
     </div>
 
+    <canvas id="confetti" class="confetti" aria-hidden="true"></canvas>
+
     <div id="overlay" class="overlay" hidden>
       <div class="overlay-card">
+        <div class="overlay-icon">🎡</div>
         <div id="overlay-title" class="overlay-title"></div>
-        <div id="overlay-text"></div>
+        <div id="overlay-text" class="overlay-text"></div>
       </div>
     </div>
 
