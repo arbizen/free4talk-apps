@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Spin the Wheel</title>
+    <link rel="icon" href="./icon.png" />
+    <link rel="stylesheet" href="./assets/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <section class="stage">
+        <div class="wheel-wrap">
+          <div class="pointer" aria-hidden="true"></div>
+          <canvas id="wheel" aria-label="Spinning wheel"></canvas>
+          <button id="spin" class="spin-btn" type="button">SPIN</button>
+        </div>
+
+        <div id="result" class="result" hidden>
+          <div class="result-label">It landed on</div>
+          <div id="result-value" class="result-value"></div>
+          <div class="result-meta">
+            <span id="result-by"></span>
+            <button id="remove-winner" class="link-btn" type="button">Remove from wheel</button>
+          </div>
+        </div>
+        <div id="status" class="status"></div>
+      </section>
+
+      <aside class="panel">
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-mode="custom" type="button" role="tab">Custom</button>
+          <button class="tab" data-mode="people" type="button" role="tab">People</button>
+        </div>
+
+        <div id="custom-panel">
+          <form id="add-form" class="add-form" autocomplete="off">
+            <input id="add-input" type="text" maxlength="28" placeholder="Add an option…" />
+            <button type="submit">Add</button>
+          </form>
+          <ul id="options" class="list"></ul>
+          <div class="row">
+            <select id="preset" aria-label="Load a preset">
+              <option value="">Load preset…</option>
+            </select>
+            <button id="save-preset" class="ghost" type="button" title="Save this list on this device">Save</button>
+            <button id="clear" class="ghost" type="button">Clear</button>
+          </div>
+        </div>
+
+        <div id="people-panel" hidden>
+          <p class="hint">Everyone who has this app open is on the wheel. Great for picking who speaks next.</p>
+          <ul id="people" class="list people"></ul>
+          <div class="row">
+            <button id="reset-people" class="ghost" type="button">Put everyone back</button>
+          </div>
+        </div>
+
+        <div class="row settings">
+          <label id="lock-row" class="toggle" hidden>
+            <input id="lock" type="checkbox" /> Only I can spin &amp; edit
+          </label>
+          <label class="toggle"><input id="mute" type="checkbox" /> Mute sounds</label>
+        </div>
+
+        <div class="history-wrap">
+          <h4>Recent spins</h4>
+          <ol id="history" class="history"></ol>
+        </div>
+      </aside>
+    </div>
+
+    <div id="overlay" class="overlay" hidden>
+      <div class="overlay-card">
+        <div id="overlay-title" class="overlay-title"></div>
+        <div id="overlay-text"></div>
+      </div>
+    </div>
+
+    <script src="./assets/free4talk.js"></script>
+    <script src="./assets/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html><body style="margin:0;background:transparent;overflow:hidden">
+<script>
+  // Fake stand-in for Free4Talk's profile iframe (local testing only).
+  const q = new URLSearchParams(location.search);
+  const id = q.get('id') || '?';
+  const names = { p1: 'Alice (host)', p2: 'Bao', p3: 'Carmen', p4: 'Dmitri' };
+  if (q.get('type') === 'avatar') {
+    const hue = [...id].reduce((a, c) => a + c.charCodeAt(0) * 37, 0) % 360;
+    document.body.innerHTML = `<div style="width:100vw;height:100vh;border-radius:50%;background:hsl(${hue} 70% 60%);display:grid;place-items:center;font:700 11px sans-serif;color:#111">${(names[id] || id)[0]}</div>`;
+  } else {
+    const d = document.createElement('div');
+    d.textContent = names[id] || id;
+    for (const k of ['fontSize', 'fontWeight', 'color', 'fontFamily', 'whiteSpace', 'textOverflow', 'overflow']) if (q.get(k)) d.style[k] = q.get(k);
+    document.body.append(d);
+  }
+</script>
+</body></html>
